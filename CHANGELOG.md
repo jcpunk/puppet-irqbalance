@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## Release 2.0.4
+
+**Dependencies**
+
+- Note compat with puppet/systemd 12.x
+- Note compat with puppet agent/server 9.x
+
 ## Release 2.0.3
 
 **Bug Fixes**
