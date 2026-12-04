@@ -2,11 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
-## Release 2.0.4
+## Release 3.0.0
+
+**Breaking Changes**
+
+- Fix incorrect path to irqbalance env file on Debian like systems
+- Stricter validation of all parameters
+
+**Enhancement**
+
+- Actually emit a notice when you try to enable on single cpu systems
+- Much more comprehensive test suite
 
 **Dependencies**
 
 - Note compat with puppet/systemd 12.x
+- Note compat with puppetlabs/stdlib 10.x
 - Note compat with puppet agent/server 9.x
 
 ## Release 2.0.3

@@ -4,6 +4,4 @@
 fixtures:
   forge_modules:
     stdlib: "puppetlabs/stdlib"
-    systemd:
-      repo: "puppet/systemd"
-      ref: "7.1.0"
+    systemd: "puppet/systemd"

@@ -1,0 +1,3 @@
+---
+# Debian and Ubuntu (os.family is Debian)
+irqbalance::irqbalance_env_file: /etc/default/irqbalance

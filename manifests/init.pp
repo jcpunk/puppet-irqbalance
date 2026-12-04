@@ -1,7 +1,9 @@
-# @summary Manages the irqbalance daemon, which distributes hardware interrupts
-#   across CPUs on SMP systems to improve performance.
+# @summary Manages irqbalance, which spreads hardware interrupts across CPUs.
 #
-# @example Minimal — accept all defaults
+# Puppet manages the entire environment file at $irqbalance_env_file, so local
+# edits are overwritten on the next run. Set options through the parameters below.
+#
+# @example Minimal, accept all defaults
 #   include irqbalance
 #
 # @example Pin specific IRQs and exclude CPUs from balancing
@@ -10,103 +12,105 @@
 #     ban_cpu_list => ['0', '56-63'],
 #   }
 #
-# @example One-shot rebalancing at boot only
+# @example One-shot rebalancing at "boot" only
 #   class { 'irqbalance':
 #     oneshot => true,
 #   }
 #
 # @param package_manage
-#   Whether this module should manage the irqbalance package. Set to false if
-#   package installation is handled externally (e.g. a base image or another module).
-#
-# @param package_ensure
-#   The ensure value passed to the package resource. Use 'latest' to track updates
-#   or a specific version string to pin the package.
+#   Whether this module manages the irqbalance package. Set to false if package
+#   installation is handled externally (for example a base image or another module).
 #
 # @param package_name
-#   The name of the irqbalance package as it appears in the distribution repository.
+#   The package name as it appears in the distribution repository.
+#
+# @param package_ensure
+#   The ensure value for the package resource. Use 'installed' to install without
+#   upgrading, 'latest' to track updates, or a version string to pin.
 #
 # @param service_name
-#   The systemd service unit name. Override if the unit is named differently on a
-#   non-standard installation.
+#   The systemd unit name for irqbalance.
 #
 # @param service_ensure
-#   The desired state of the irqbalance service. Accepts 'running' or 'stopped'.
+#   Desired state of the service: 'running' or 'stopped'. Forced to 'stopped' on
+#   systems with fewer than two CPUs, because irqbalance cannot run there.
 #
 # @param service_enable
-#   Whether the irqbalance service should be enabled to start on boot.
+#   Whether the service starts at boot. Forced to false on systems with fewer than
+#   two CPUs.
 #
 # @param irqbalance_binary
-#   Absolute path to the irqbalance executable. Override if irqbalance is installed
-#   outside the standard system paths (e.g. via Spack or a custom prefix).
+#   Absolute path to the irqbalance executable. Override for custom
+#   prefixes, or odd locations.
 #
 # @param irqbalance_env_file
-#   Absolute path to the environment file read by the systemd service unit. This
-#   file is fully managed by Puppet; manual edits will be overwritten.
+#   Absolute path to the environment file read by the systemd unit. Puppet writes
+#   the whole file. The default comes from Hiera data per OS family: RedHat and
+#   Fedora use /etc/sysconfig/irqbalance, Debian uses /etc/default/irqbalance.
 #
 # @param oneshot
-#   When true, irqbalance performs a single rebalancing pass at startup then exits.
-#   Useful for systems where interrupt affinity should be set once at boot rather
-#   than continuously adjusted. Equivalent to --oneshot.
+#   When true, irqbalance rebalances once at startup and exits. Adds --oneshot and
+#   a systemd drop-in with Type=oneshot and RemainAfterExit=yes.
 #
 # @param powerthresh
-#   Number of CPUs below which irqbalance will consolidate interrupts onto fewer
-#   CPUs to reduce power consumption. When undef, the irqbalance default applies.
-#   Equivalent to --powerthresh.
-#
-# @param ban_irq
-#   List of IRQ numbers irqbalance should never assign to any CPU.
-#   Equivalent to passing one --banirq flag per entry.
-#
-# @param ban_mod
-#   List of kernel module names whose IRQs irqbalance should never rebalance.
-#   Equivalent to passing one --banmod flag per entry.
-#
-# @param ban_cpu_list
-#   List of CPU numbers and ranges to exclude from interrupt balancing, expressed
-#   as strings (e.g. ['0', '6-11', '56-63']). Sets IRQBALANCE_BANNED_CPULIST in
-#   the environment file.
+#   CPU count threshold below which irqbalance consolidates interrupts onto fewer
+#   CPUs to save power. Equivalent to --powerthresh. Undef keeps the default.
 #
 # @param deepestcache
-#   Deepest cache level (0–3) at which irqbalance will attempt to group IRQs.
-#   When undef, irqbalance uses its compiled-in default. Equivalent to --deepestcache.
+#   Deepest cache level (0 to 3) at which irqbalance groups IRQs. Equivalent to
+#   --deepestcache. Undef keeps the irqbalance default of 2.
 #
 # @param policyscript
-#   Absolute path to a script irqbalance will call to determine the balancing
-#   policy for each IRQ. When undef, no script is used. Equivalent to --policyscript.
+#   Absolute path to a script or directory irqbalance runs for each IRQ to choose a
+#   policy. Equivalent to --policyscript. Any absolute path is accepted. The irqbalance
+#   man page recommends /usr/libexec/irqbalance because SELinux may block other
+#   locations, so choose a path your policy allows.
 #
 # @param migrateval
-#   Minimum load distribution improvement ratio required to trigger an IRQ
-#   migration. Higher values require greater improvement (e.g. 2 requires 50%
-#   improvement, 4 requires 25%). When undef, any improvement triggers migration.
-#   Equivalent to --migrateval.
+#   Minimum load improvement ratio before an IRQ migrates. 2 means 50% improvement,
+#   4 means 25%. Equivalent to --migrateval. Undef migrates on any improvement.
 #
 # @param interval
-#   Seconds between irq load samples. When undef, irqbalance defaults to 10.
-#   Equivalent to --interval.
+#   Seconds between IRQ load samples. Equivalent to --interval. Undef keeps the
+#   irqbalance default of 10.
+#
+# @param ban_irq
+#   IRQ numbers irqbalance never assigns to any CPU. Equivalent to one --banirq per
+#   entry.
+#
+# @param ban_mod
+#   Kernel module names whose IRQs irqbalance never rebalances. Equivalent to one
+#   --banmod per entry. Names may contain only [A-Za-z0-9_-], which blocks whitespace
+#   and newlines that would corrupt the environment file. Hyphens are allowed because
+#   some kernel module filenames use them.
+#
+# @param ban_cpu_list
+#   CPU numbers and ranges to exclude from balancing, as strings or integers (for
+#   example ['0', '6-11', '56-63']). Sets IRQBALANCE_BANNED_CPULIST. Empty keeps
+#   the irqbalance default, which excludes isolated and adaptive-ticks CPUs.
 #
 # @param extra_args
-#   Additional command-line flags passed verbatim to irqbalance. Each array
-#   element is appended as a separate argument.
+#   Additional flags passed verbatim to irqbalance, one array element per argument.
+#   The default '-j' (--journal) enables log output formatted for systemd-journal.
 class irqbalance (
-  Boolean $package_manage = true,
-  String $package_ensure = 'installed',
-  String $package_name = 'irqbalance',
-  String $service_name = 'irqbalance.service',
-  Stdlib::Ensure::Service $service_ensure = 'running',
-  Stdlib::Absolutepath $irqbalance_binary = '/usr/sbin/irqbalance',
-  Stdlib::Absolutepath $irqbalance_env_file = '/etc/sysconfig/irqbalance',
-  Boolean $service_enable = true,
-  Boolean $oneshot = false,
-  Array[Integer] $ban_irq = [],
-  Array[String] $ban_mod = [],
-  Array[Variant[Integer[0], Pattern[/^\d+(-\d+)?$/]]] $ban_cpu_list   = [],
-  Array[String] $extra_args = ['-j'],
-  Optional[Integer] $powerthresh = undef,
-  Optional[Integer[0,3]] $deepestcache = undef,
-  Optional[Stdlib::Absolutepath] $policyscript = undef,
-  Optional[Integer[1]] $migrateval = undef,
-  Optional[Integer[1]] $interval   = undef,
+  Boolean                                               $package_manage      = true,
+  String[1]                                             $package_name        = 'irqbalance',
+  String[1]                                             $package_ensure      = 'installed',
+  String[1]                                             $service_name        = 'irqbalance.service',
+  Enum['running', 'stopped']                            $service_ensure      = 'running',
+  Boolean                                               $service_enable      = true,
+  Stdlib::Absolutepath                                  $irqbalance_binary   = '/usr/sbin/irqbalance',
+  Stdlib::Absolutepath                                  $irqbalance_env_file = '/etc/sysconfig/irqbalance',
+  Boolean                                               $oneshot             = false,
+  Optional[Integer[0]]                                  $powerthresh         = undef,
+  Optional[Integer[0, 3]]                               $deepestcache        = undef,
+  Optional[Stdlib::Absolutepath]                        $policyscript        = undef,
+  Optional[Integer[1]]                                  $migrateval          = undef,
+  Optional[Integer[1]]                                  $interval            = undef,
+  Array[Integer[0]]                                     $ban_irq             = [],
+  Array[Pattern[/\A[A-Za-z0-9_-]+\z/]]                  $ban_mod             = [],
+  Irqbalance::CpuList                                   $ban_cpu_list        = [],
+  Array[String[1]]                                      $extra_args          = ['-j'],
 ) {
   if $package_manage {
     package { $package_name:
@@ -115,40 +119,23 @@ class irqbalance (
     }
   }
 
-  if $service_ensure == 'running' {
-    $_service_enable = true
-  } else {
-    $_service_enable = false
+  $_cpu_ok = $facts.dig('processors', 'count') =~ Integer[2]
+  if !$_cpu_ok and ($service_ensure == 'running' or $service_enable) {
+    notice("irqbalance requires 2 or more CPUs; ${service_name} will be stopped and disabled")
   }
 
-  if $facts['processors']['count'] < 2 {
-    # systems with 1c/1t can't run irqbalance
-    # it is part of the internal logic of the binary itself
-    service { $service_name:
-      ensure => 'stopped',
-      enable => false,
-    }
-  } else {
-    service { $service_name:
-      ensure => $service_ensure,
-      enable => $_service_enable,
-    }
+  service { $service_name:
+    ensure => $_cpu_ok.bool2str($service_ensure, 'stopped'),
+    enable => $_cpu_ok and $service_enable,
   }
 
-  if $oneshot {
-    systemd::manage_dropin { 'puppet-oneshot.conf':
-      ensure        => 'present',
-      unit          => $service_name,
-      service_entry => {
-        'Type'            => 'oneshot',
-        'RemainAfterExit' => true,
-      },
-    }
-  } else {
-    systemd::manage_dropin { 'puppet-oneshot.conf':
-      ensure => 'absent',
-      unit   => $service_name,
-    }
+  systemd::manage_dropin { 'puppet-oneshot.conf':
+    ensure        => $oneshot.bool2str('present', 'absent'),
+    unit          => $service_name,
+    service_entry => {
+      'Type'            => 'oneshot',
+      'RemainAfterExit' => true,
+    },
   }
 
   systemd::manage_dropin { 'puppet.conf':
@@ -156,33 +143,37 @@ class irqbalance (
     unit          => $service_name,
     service_entry => {
       'EnvironmentFile' => $irqbalance_env_file,
-      'ExecStart'       => [
-        '',
-        "${irqbalance_binary} --foreground \$IRQBALANCE_ARGS",
-      ],
+      'ExecStart'       => ['', "${irqbalance_binary} --foreground \$IRQBALANCE_ARGS"],
     },
   }
 
-  $sysconfig_params = {
-    'oneshot'      => $oneshot,
-    'powerthresh'  => $powerthresh,
-    'ban_irq'      => $ban_irq,
-    'ban_mod'      => $ban_mod,
+  $_scalar_flags = {
+    '--powerthresh'  => $powerthresh,
+    '--deepestcache' => $deepestcache,
+    '--policyscript' => $policyscript,
+    '--migrateval'   => $migrateval,
+    '--interval'     => $interval,
+  }.filter |$k, $v| { $v =~ NotUndef }.map |$k, $v| { "${k}=${v}" }
+
+  $_args = (
+    [$oneshot.bool2str('--oneshot', '')]
+    + $_scalar_flags
+    + $ban_irq.map |$i| { "--banirq=${i}" }
+    + $ban_mod.map |$m| { "--banmod=${m}" }
+    + $extra_args
+  ).filter |$a| { $a != '' }
+
+  $_env_params = {
+    'args'         => $_args,
     'ban_cpu_list' => $ban_cpu_list,
-    'deepestcache' => $deepestcache,
-    'policyscript' => $policyscript,
-    'migrateval'   => $migrateval,
-    'interval'     => $interval,
-    'extra_args'   => $extra_args,
   }
 
-  file { '/etc/sysconfig/irqbalance':
-    ensure  => 'file',
-    path    => $irqbalance_env_file,
+  file { $irqbalance_env_file:
+    ensure  => file,
     owner   => 'root',
     group   => 'root',
     mode    => '0644',
-    content => epp('irqbalance/etc/sysconfig/irqbalance.epp', $sysconfig_params),
+    content => epp('irqbalance/irqbalance.env.epp', $_env_params),
     notify  => Service[$service_name],
   }
 }
